@@ -1,3 +1,4 @@
+
 export type ThemeType = 'noel' | 'tet';
 
 export type AspectRatio = '1:1' | '16:9' | '9:16' | '3:4' | '4:3';
@@ -25,4 +26,6 @@ export interface GenerationConfig {
   aspectRatio: AspectRatio;
   isHighQuality: boolean; // Toggles between flash and pro model
   referenceImage?: string; // Base64 string for image-to-image
+  numberOfImages: number;
+  style?: string; // Added style parameter
 }

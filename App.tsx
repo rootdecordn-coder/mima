@@ -1,13 +1,14 @@
-import React, { useState, useCallback } from 'react';
+
+import React, { useState, useCallback, useEffect } from 'react';
 import { Header } from './components/Header';
 import { TemplateSelector } from './components/TemplateSelector';
 import { Button } from './components/Button';
 import { ThemeType, AspectRatio, GeneratedImage, GenerationConfig } from './types';
-import { ASPECT_RATIOS } from './constants';
+import { ASPECT_RATIOS, ART_STYLES } from './constants';
 import { generateFestiveImage } from './services/geminiService';
 
 const Couplet = ({ text, side }: { text: string, side: 'left' | 'right' }) => (
-  <div className={`hidden xl:flex fixed top-48 ${side === 'left' ? 'left-4 xl:left-8' : 'right-4 xl:right-8'} z-20 flex-col items-center gap-1 hover:scale-105 transition-transform duration-300`}>
+  <div className={`hidden xl:flex fixed top-48 ${side === 'left' ? 'left-1' : 'right-1'} z-20 flex-col items-center gap-1 hover:scale-105 transition-transform duration-300`}>
     <div className="w-2 h-16 bg-gradient-to-b from-yellow-600 to-yellow-400"></div>
     <div className="bg-red-800 border-2 border-yellow-400 rounded-lg shadow-2xl flex flex-col items-center py-6 px-3 space-y-4">
       <div className="text-2xl text-yellow-500">⚜️</div>
@@ -31,20 +32,68 @@ const Couplet = ({ text, side }: { text: string, side: 'left' | 'right' }) => (
 const App: React.FC = () => {
   const [theme, setTheme] = useState<ThemeType>('tet');
   const [prompt, setPrompt] = useState<string>('');
-  const [aspectRatio, setAspectRatio] = useState<AspectRatio>('1:1');
+  // Set default Aspect Ratio to 3:4 (Portrait)
+  const [aspectRatio, setAspectRatio] = useState<AspectRatio>('3:4');
+  // Set default Style to realistic
+  const [selectedStyle, setSelectedStyle] = useState<string>('realistic');
   const [isHighQuality, setIsHighQuality] = useState<boolean>(false);
+  const [numberOfImages, setNumberOfImages] = useState<number>(2);
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
+  
+  // State for API Keys
+  const [hasSystemKey, setHasSystemKey] = useState<boolean>(false);
   
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   
   // Stores all history
   const [generatedImages, setGeneratedImages] = useState<GeneratedImage[]>([]);
-  // Stores the specific 2 images from the latest generation for the main view
+  // Stores the specific images from the latest generation for the main view
   const [latestBatch, setLatestBatch] = useState<GeneratedImage[]>([]);
   
   // For Modal View
   const [viewingImage, setViewingImage] = useState<GeneratedImage | null>(null);
+
+  // Check for system/environment key (Dev environment specific)
+  useEffect(() => {
+    const checkKey = async () => {
+      if (window.aistudio) {
+        try {
+          const hasKey = await window.aistudio.hasSelectedApiKey();
+          setHasSystemKey(hasKey);
+        } catch (e) {
+          console.error("Error checking API key:", e);
+        }
+      }
+    };
+    checkKey();
+  }, []);
+
+  const handleApiKeySetup = async () => {
+    if (window.aistudio) {
+      try {
+        await window.aistudio.openSelectKey();
+        // Assuming success as per guidelines to avoid race condition
+        setHasSystemKey(true);
+        if (error && error.includes('API Key')) {
+          setError(null);
+        }
+        
+        // Double check just in case, but don't block
+        window.aistudio.hasSelectedApiKey().then(hasKey => {
+             if (!hasKey) {
+                 // If specifically returned false, maybe user cancelled, but we already assumed true.
+                 // We can silently update.
+                 setHasSystemKey(false);
+             }
+        });
+
+      } catch (e) {
+        console.error("Error selecting API key:", e);
+        setHasSystemKey(false);
+      }
+    }
+  };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -76,14 +125,16 @@ const App: React.FC = () => {
 
     setLoading(true);
     setError(null);
-    setLatestBatch([]); // Clear current view while loading
+    setLatestBatch([]); 
 
     try {
       const config: GenerationConfig = {
         prompt,
         aspectRatio,
         isHighQuality,
-        referenceImage: uploadedImage || undefined
+        referenceImage: uploadedImage || undefined,
+        numberOfImages,
+        style: selectedStyle
       };
 
       const imageUrls = await generateFestiveImage(config);
@@ -107,14 +158,24 @@ const App: React.FC = () => {
       let errorMessage = "Đã xảy ra lỗi khi tạo ảnh. Vui lòng thử lại.";
       
       if (err.message) {
-         errorMessage = err.message;
+         if (err.message.includes('API key') || err.message.includes('403') || err.message.includes('401')) {
+           errorMessage = "API Key không hợp lệ hoặc đã hết hạn.";
+           if (window.aistudio) {
+               setHasSystemKey(false);
+           }
+         } else if (err.message.includes('Requested entity was not found')) {
+           errorMessage = "Lỗi kết nối API. Vui lòng kiểm tra lại Key.";
+           setHasSystemKey(false); 
+         } else {
+           errorMessage = err.message;
+         }
       }
       
       setError(errorMessage);
     } finally {
       setLoading(false);
     }
-  }, [prompt, aspectRatio, isHighQuality, theme, uploadedImage]);
+  }, [prompt, aspectRatio, isHighQuality, theme, uploadedImage, hasSystemKey, numberOfImages, selectedStyle]);
 
   const downloadImage = (url: string, id: string) => {
     const link = document.createElement('a');
@@ -124,6 +185,9 @@ const App: React.FC = () => {
     link.click();
     document.body.removeChild(link);
   };
+
+  // Determine key status for UI
+  const isKeyActive = hasSystemKey || !!process.env.API_KEY;
 
   return (
     <div className={`min-h-screen relative transition-colors duration-1000 ${
@@ -143,7 +207,7 @@ const App: React.FC = () => {
       <div className="relative z-10">
         <Header currentTheme={theme} onToggleTheme={setTheme} />
 
-        <main className="max-w-7xl mx-auto p-4 md:p-8">
+        <main className="w-full mx-auto p-4 md:p-8 xl:px-36 transition-all duration-300">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             
             {/* Left Panel: Controls */}
@@ -158,6 +222,50 @@ const App: React.FC = () => {
               {/* Manual Controls */}
               <div className="bg-white/90 backdrop-blur-md p-6 rounded-2xl shadow-xl border border-white/50 space-y-6">
                 
+                {/* API Key Management */}
+                <div className={`rounded-xl p-4 border transition-colors ${
+                  isKeyActive 
+                    ? 'bg-green-50 border-green-200' 
+                    : 'bg-white border-gray-200'
+                }`}>
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm ${
+                        isKeyActive ? 'bg-green-100 text-green-600' : 'bg-gray-100 text-gray-500'
+                      }`}>
+                        {isKeyActive ? '🔑' : '🔒'}
+                      </div>
+                      <h4 className="font-bold text-gray-800 text-sm">Cài đặt API Key</h4>
+                    </div>
+                    
+                    {/* Only show system connect button if in AI Studio environment */}
+                    {window.aistudio && (
+                       <button
+                        onClick={handleApiKeySetup}
+                        className="text-xs text-blue-600 hover:underline"
+                       >
+                         {hasSystemKey ? 'Đổi Key' : 'Kết nối Auto'}
+                       </button>
+                    )}
+                  </div>
+
+                  {isKeyActive && (
+                    <p className="text-xs text-green-600 mt-1 pl-10">
+                      ✅ Đã sẵn sàng tạo ảnh
+                    </p>
+                  )}
+                  {!isKeyActive && window.aistudio && (
+                     <div className="pl-10">
+                         {/* Removed warning message as requested */}
+                     </div>
+                  )}
+                  {!isKeyActive && !window.aistudio && (
+                      <p className="text-xs text-gray-500 mt-1 pl-10">
+                         Không tìm thấy API Key trong môi trường.
+                      </p>
+                  )}
+                </div>
+
                 {/* Image Upload Area */}
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-2">
@@ -206,6 +314,23 @@ const App: React.FC = () => {
                     style={theme === 'noel' ? { '--tw-ring-color': '#3b82f6' } as any : { '--tw-ring-color': '#dc2626' } as any}
                   />
                 </div>
+                
+                {/* NEW: Style Selector */}
+                <div>
+                   <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Phong cách nghệ thuật
+                  </label>
+                  <select
+                      value={selectedStyle}
+                      onChange={(e) => setSelectedStyle(e.target.value)}
+                      className="w-full p-2.5 rounded-lg border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-opacity-50"
+                      style={theme === 'noel' ? { '--tw-ring-color': '#3b82f6' } as any : { '--tw-ring-color': '#dc2626' } as any}
+                    >
+                      {ART_STYLES.map(style => (
+                        <option key={style.value} value={style.value}>{style.label}</option>
+                      ))}
+                    </select>
+                </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
@@ -225,21 +350,40 @@ const App: React.FC = () => {
                   </div>
 
                   <div>
-                     <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      Chế độ
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                      Số lượng ảnh
                     </label>
-                    <div className="flex items-center space-x-2 mt-2">
-                      <input 
-                        type="checkbox" 
-                        id="hq-mode"
-                        checked={isHighQuality}
-                        onChange={(e) => setIsHighQuality(e.target.checked)}
-                        className={`w-5 h-5 rounded border-gray-300 focus:ring-2 flex-shrink-0 ${theme === 'noel' ? 'text-blue-600 focus:ring-blue-500' : 'text-red-600 focus:ring-red-500'}`}
-                      />
-                      <label htmlFor="hq-mode" className="text-sm text-gray-600 select-none cursor-pointer leading-tight">
-                        Chọn Ảnh Chất Lượng Cao Nếu Tài Khoản Bạn Có Trả Phí
-                      </label>
-                    </div>
+                    <select
+                      value={numberOfImages}
+                      onChange={(e) => setNumberOfImages(Number(e.target.value))}
+                      className="w-full p-2.5 rounded-lg border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-opacity-50"
+                      style={theme === 'noel' ? { '--tw-ring-color': '#3b82f6' } as any : { '--tw-ring-color': '#dc2626' } as any}
+                    >
+                      <option value={1}>1 Ảnh</option>
+                      <option value={2}>2 Ảnh (Mặc định)</option>
+                      <option value={3}>3 Ảnh</option>
+                      <option value={4}>4 Ảnh</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                   <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Tùy chọn nâng cao
+                  </label>
+                  <div className="flex items-center space-x-2 mt-2">
+                    <input 
+                      type="checkbox" 
+                      id="hq-mode"
+                      checked={isHighQuality}
+                      onChange={(e) => {
+                        setIsHighQuality(e.target.checked);
+                      }}
+                      className={`w-5 h-5 rounded border-gray-300 focus:ring-2 flex-shrink-0 ${theme === 'noel' ? 'text-blue-600 focus:ring-blue-500' : 'text-red-600 focus:ring-red-500'}`}
+                    />
+                    <label htmlFor="hq-mode" className="text-sm text-gray-600 select-none cursor-pointer leading-tight">
+                      Chất Lượng Cao (Dùng mẫu Pro)
+                    </label>
                   </div>
                 </div>
 
@@ -256,7 +400,7 @@ const App: React.FC = () => {
                   theme={theme}
                   className={`w-full py-3 text-lg shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 ${theme === 'noel' ? 'bg-blue-600 hover:bg-blue-700' : ''}`}
                 >
-                  {loading ? 'Đang vẽ (Tạo 2 ảnh)...' : 'Tạo Ảnh Ngay ✨'}
+                  {loading ? `Đang vẽ (Tạo ${numberOfImages} ảnh)...` : 'Tạo Ảnh Ngay ✨'}
                 </Button>
               </div>
             </div>
@@ -282,14 +426,16 @@ const App: React.FC = () => {
                 {loading && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/80 backdrop-blur-sm z-20 rounded-2xl">
                      <div className={`w-16 h-16 border-4 border-t-transparent rounded-full animate-spin mb-4 ${theme === 'noel' ? 'border-blue-600' : 'border-red-600'}`}></div>
-                     <p className="text-gray-700 font-bold text-lg">AI đang vẽ 2 tác phẩm cho bạn...</p>
+                     <p className="text-gray-700 font-bold text-lg">AI đang vẽ {numberOfImages} tác phẩm cho bạn...</p>
                      <p className="text-sm text-gray-500 mt-2">Đang xử lý ảnh tải lên và ghép cảnh {theme === 'noel' ? 'tuyết trắng' : 'hoa xuân'}...</p>
                   </div>
                 )}
 
-                {/* Result Grid - 2 Images Side by Side */}
+                {/* Result Grid */}
                 {latestBatch.length > 0 && !loading && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 h-full">
+                  <div className={`grid gap-4 h-full ${
+                    latestBatch.length === 1 ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'
+                  }`}>
                     {latestBatch.map((img) => (
                       <div key={img.id} className="relative group bg-white rounded-xl overflow-hidden shadow-2xl hover:scale-[1.02] transition-all duration-300 border-2 border-white">
                         <img 

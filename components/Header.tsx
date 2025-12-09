@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { ThemeType } from '../types';
 
@@ -10,8 +11,8 @@ export const Header: React.FC<HeaderProps> = ({ currentTheme, onToggleTheme }) =
   return (
     <header className={`relative w-full transition-all duration-700 overflow-hidden shadow-xl ${
       currentTheme === 'noel' 
-        ? 'bg-gradient-to-b from-[#0f172a] via-[#1e3a8a] to-[#3b82f6] h-64' 
-        : 'bg-gradient-to-b from-[#7f1d1d] via-[#b91c1c] to-[#ef4444] h-64'
+        ? 'bg-gradient-to-b from-[#0f172a] via-[#1e3a8a] to-[#3b82f6]' 
+        : 'bg-gradient-to-b from-[#7f1d1d] via-[#b91c1c] to-[#ef4444]'
     }`}>
       
       {/* Background Decorations Layer */}
@@ -77,7 +78,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTheme, onToggleTheme }) =
       </div>
 
       {/* Main Content Content */}
-      <div className="relative z-20 max-w-7xl mx-auto h-full flex flex-col justify-center items-center px-4 text-center">
+      <div className="relative z-20 max-w-7xl mx-auto flex flex-col justify-center items-center px-4 text-center py-10">
         <div className={`p-6 rounded-2xl backdrop-blur-sm border transition-all duration-500 ${currentTheme === 'noel' ? 'bg-blue-900/30 border-blue-400/30' : 'bg-red-900/30 border-yellow-400/30'}`}>
           <div className="flex items-center justify-center gap-4 mb-2">
              <span className="text-5xl">
@@ -92,8 +93,12 @@ export const Header: React.FC<HeaderProps> = ({ currentTheme, onToggleTheme }) =
              </span>
           </div>
           
-          <p className="text-white/90 text-lg font-light mb-6 drop-shadow-md">
+          <p className="text-white/90 text-lg font-light mb-2 drop-shadow-md">
             {currentTheme === 'noel' ? 'Lưu giữ khoảnh khắc Giáng Sinh diệu kỳ' : 'Rực rỡ sắc xuân - Đón chào năm mới Bính Ngọ'}
+          </p>
+
+          <p className="text-yellow-200 text-sm font-semibold mb-6 drop-shadow-md italic">
+            Nếu ứng dụng hay và hữu ích thì hãy mời người viết 1 ly cafe theo số: VIB: 961222179 . (Made by Trần Nhiệm)
           </p>
 
           <div className="inline-flex bg-white/20 p-1 rounded-xl backdrop-blur-md border border-white/10">

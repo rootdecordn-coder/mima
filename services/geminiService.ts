@@ -1,15 +1,20 @@
+
 import { GoogleGenAI } from "@google/genai";
 import { GenerationConfig } from "../types";
+import { ART_STYLES } from "../constants";
 
 const getClient = () => {
+  // Use API key from environment variable exclusively
   const apiKey = process.env.API_KEY;
+  
   if (!apiKey) {
-    throw new Error("API Key not found in environment variables");
+    throw new Error("API Key không tìm thấy. Vui lòng kết nối API Key.");
   }
   return new GoogleGenAI({ apiKey });
 };
 
 export const generateFestiveImage = async (config: GenerationConfig): Promise<string[]> => {
+  // Always create new client to ensure up-to-date API key
   const ai = getClient();
   
   // Choose model based on quality preference
@@ -17,8 +22,17 @@ export const generateFestiveImage = async (config: GenerationConfig): Promise<st
   // gemini-2.5-flash-image for speed (supports standard generation)
   const modelName = config.isHighQuality ? 'gemini-3-pro-image-preview' : 'gemini-2.5-flash-image';
 
+  // Resolve style prompt
+  let styleSuffix = "High quality, detailed, festive.";
+  if (config.style && config.style !== 'none') {
+    const selectedStyle = ART_STYLES.find(s => s.value === config.style);
+    if (selectedStyle) {
+      styleSuffix = `${selectedStyle.prompt}. High quality, detailed.`;
+    }
+  }
+
   // Base prompt enhancement to ensure safety and quality
-  const enhancedPrompt = `${config.prompt}. High quality, detailed, festive.`;
+  const enhancedPrompt = `${config.prompt}. Style description: ${styleSuffix}`;
 
   const parts: any[] = [];
 
@@ -66,8 +80,12 @@ export const generateFestiveImage = async (config: GenerationConfig): Promise<st
   };
 
   try {
-    // Execute 2 parallel requests to generate 2 images
-    const results = await Promise.all([generateSingleImage(), generateSingleImage()]);
+    // Create an array of promises based on numberOfImages
+    // Default to 2 if not specified, though types ensure it is passed
+    const count = config.numberOfImages || 2;
+    const promises = Array.from({ length: count }, () => generateSingleImage());
+    
+    const results = await Promise.all(promises);
     return results;
   } catch (error) {
     console.error("Gemini Image Generation Error:", error);
